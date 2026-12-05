@@ -1,0 +1,775 @@
+\input{preamble.tex}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\pgfplotsset{schoolaxis/.style={
+  axis lines=middle, grid=major, grid style={gray!15},
+  tick label style={font=\scriptsize}, label style={font=\small},
+  width=\linewidth, height=0.56\textheight,
+  xlabel={$x$}, ylabel={$f(x)$}, samples=120,
+  every axis plot/.append style={thick},
+}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vect}[1]{\boldsymbol{#1}}
+\title{Минимизация функций}
+\subtitle{От поиска на отрезке к градиентному спуску}
+\author{Школа 1514}
+\date{Занятие 03}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Что мы научимся делать}
+  \begin{enumerate}
+    \item Искать минимум, зная только значения функции.
+    \item Понимать производную как наклон графика.
+    \item Делать шаги к минимуму функции одной переменной.
+    \item Читать частные производные и градиент.
+    \item Выполнять градиентный спуск и замечать его ограничения.
+  \end{enumerate}
+  \medskip
+  Достаточно знать функции, координаты, векторы и квадратные уравнения.
+  Производную разберём с нуля.
+\end{frame}
+
+\section{Задача минимизации}
+
+\begin{frame}{Что именно мы ищем?}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      Пусть $f(x)=(x-2)^2+1$.
+      \begin{itemize}
+        \item $x$ — то, что мы можем менять.
+        \item $f(x)$ — число, которое хотим сделать как можно меньше.
+      \end{itemize}
+      \[
+        x_* = 2, \qquad f(x_*)=1.
+      \]
+      Точка минимума и минимальное значение — \alert{разные объекты}.
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[schoolaxis,xmin=-0.5,xmax=4.5,ymin=0,ymax=8]
+          \addplot[blue,domain=-0.5:4.5] {(x-2)^2+1};
+          \addplot[only marks,red,mark=*] coordinates {(2,1)};
+          \node[above right] at (axis cs:2,1) {$\;(2,1)$};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Минимум бывает локальным и глобальным}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \textbf{Локальный минимум}: значение не больше, чем в близких точках.
+      \medskip
+
+      \textbf{Глобальный минимум}: значение не больше, чем во всех допустимых точках.
+      \medskip
+
+      Дно одной ямки не обязательно является самым низким местом всего рельефа.
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[schoolaxis,xmin=-1.6,xmax=1.6,ymin=-0.6,ymax=3]
+          \addplot[blue,domain=-1.6:1.6] {(x^2-1)^2+0.3*x};
+          \node[font=\small,above] at (axis cs:-1.03,-0.3) {глубже};
+          \node[font=\small,above] at (axis cs:0.96,0.3) {выше};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Неградиентные методы}
+
+\begin{frame}{Когда формулы производной ещё нет}
+  Представим функцию как «чёрный ящик»: подали $x$, получили $f(x)$.
+  \medskip
+
+  \textbf{Неградиентные методы} сравнивают значения функции, не вычисляя производную.
+  \begin{block}{Предположение для поиска на отрезке}
+    На $[a,b]$ функция непрерывна и \textbf{унимодальна}: строго убывает
+    до единственного минимума, затем строго возрастает.
+  \end{block}
+  Тогда сравнение нескольких значений позволяет исключать часть отрезка.
+  \medskip
+
+  Если ямок несколько, отброшенная часть может содержать лучший минимум.
+\end{frame}
+
+\begin{frame}{Половинное деление: три пробные точки}
+  Разделим текущий отрезок $[a,b]$ на четыре равные части:
+  \[
+    m=\frac{a+b}{2},\qquad
+    q_1=\frac{a+m}{2},\qquad q_2=\frac{m+b}{2}.
+  \]
+  \begin{center}
+    \begin{tikzpicture}[x=1.2cm]
+      \draw[thick] (0,0)--(8,0);
+      \foreach \x/\lab in {0/a,2/q_1,4/m,6/q_2,8/b} {
+          \fill[blue] (\x,0) circle (2pt);
+          \node[below] at (\x,-0.1) {$\lab$};
+        }
+      \draw[<->] (0,0.6)--node[above] {длина $b-a$}(8,0.6);
+    \end{tikzpicture}
+  \end{center}
+  Вычислим $f(q_1)$, $f(m)$ и $f(q_2)$.
+\end{frame}
+
+\begin{frame}{Какую половину оставить?}
+  Проверяем случаи по порядку:
+  \begin{enumerate}
+    \item Если $f(q_1)<f(m)$, оставляем $[a,m]$.
+    \item Иначе, если $f(q_2)<f(m)$, оставляем $[m,b]$.
+    \item Иначе оставляем $[q_1,q_2]$.
+  \end{enumerate}
+  \begin{block}{Почему это работает?}
+    У унимодальной функции нельзя сначала подниматься, а потом снова
+    спускаться в другую ямку. Поэтому минимум не попадает в отброшенную часть.
+  \end{block}
+  Во всех трёх случаях длина нового отрезка равна половине старой.
+  При равенстве значений третий случай также сохраняет минимум.
+\end{frame}
+
+\begin{frame}{Половинное деление: пример и остановка}
+  $f(x)=(x-2)^2+1$, начальный отрезок $[0,8]$.
+  \[
+    q_1=2,\quad m=4,\quad q_2=6;
+    \qquad f(2)=1,\quad f(4)=5,\quad f(6)=17.
+  \]
+  \begin{itemize}
+    \item $f(q_1)<f(m)$: оставляем $[0,4]$.
+    \item Следующие точки: $1,2,3$; значения: $2,1,2$.
+    \item Центр лучше обоих соседей: оставляем $[1,3]$.
+  \end{itemize}
+  После $k$ делений длина отрезка равна $(b_0-a_0)/2^k$.
+  \begin{block}{Критерий остановки}
+    Для точности по координате $\varepsilon_x>0$ останавливаемся при
+    $b-a\leq 2\varepsilon_x$ и возвращаем $(a+b)/2$.
+    Ошибка по $x$ не больше $\varepsilon_x$.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Метод парабол: используем форму графика}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      Возьмём три точки $x_1<x_2<x_3$:
+      \[
+        f(x_2)<f(x_1),\quad f(x_2)<f(x_3).
+      \]
+      Через три точки графика проведём параболу
+      \[
+        p(x)=Ax^2+Bx+C.
+      \]
+      Если $A>0$, её вершина
+      \[
+        u=-\frac{B}{2A}
+      \]
+      подсказывает, где искать минимум $f$.
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[schoolaxis,xmin=-0.3,xmax=5.2,ymin=0,ymax=20]
+          \addplot[blue,domain=0:5] {(x-2)^2+1+0.1*(x-2)^4};
+          \addplot[orange!90!black,dashed,domain=0:5] {1.9*x^2-7.2*x+6.6};
+          \addplot[only marks,blue] coordinates {(0,6.6) (3,2.1) (5,18.1)};
+          \draw[red,->] (axis cs:1.895,5)--(axis cs:1.895,1.1);
+          \node[above,red] at (axis cs:1.895,5) {$u$};
+        \end{axis}
+      \end{tikzpicture}\par
+      \small Синяя линия — $f$, пунктир — приближающая парабола.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Как найти параболу без производных}
+  Обозначим $f_i=f(x_i)$. Сначала найдём наклоны двух отрезков:
+  \[
+    s_{12}=\frac{f_2-f_1}{x_2-x_1},\qquad
+    s_{23}=\frac{f_3-f_2}{x_3-x_2}.
+  \]
+  Для параболы $p(x)=Ax^2+Bx+C$:
+  \[
+    A=\frac{s_{23}-s_{12}}{x_3-x_1},\qquad
+    B=s_{12}-A(x_1+x_2),\qquad u=-\frac{B}{2A}.
+  \]
+  \begin{itemize}
+    \item Для вершины коэффициент $C$ не нужен.
+    \item Нужны только координаты и три значения функции.
+    \item Подходящие исходные точки здесь считаем уже заданными.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Метод парабол: вычислим один шаг}
+  Для $f(x)=(x-2)^2+1$ возьмём $x_1=0$, $x_2=3$, $x_3=5$.
+  \[
+    f_1=5,\quad f_2=2,\quad f_3=10.
+  \]
+  \[
+    s_{12}=\frac{2-5}{3-0}=-1,\qquad
+    s_{23}=\frac{10-2}{5-3}=4.
+  \]
+  \[
+    A=\frac{4-(-1)}{5-0}=1,\qquad B=-1-1\cdot3=-4,
+    \qquad u=2.
+  \]
+  \begin{block}{Что получилось?}
+    $f(u)=1<f(3)=2$. Мы сразу попали в минимум, потому что сама $f$ — парабола.
+    Для произвольной функции вершина приближения обычно не совпадает с минимумом.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Метод парабол: как продолжить поиск}
+  Пусть $x_1<u<x_3$ и $u\ne x_2$. Вычисляем $f(u)$:
+  \medskip
+
+  \begin{center}
+    \begin{tabular}{c|c|c}
+      Где $u$ & Сравнение         & Новая тройка  \\
+      \hline
+      $u<x_2$ & $f(u)<f(x_2)$     & $(x_1,u,x_2)$ \\
+      $u<x_2$ & $f(u)\geq f(x_2)$ & $(u,x_2,x_3)$ \\
+      $u>x_2$ & $f(u)<f(x_2)$     & $(x_2,u,x_3)$ \\
+      $u>x_2$ & $f(u)\geq f(x_2)$ & $(x_1,x_2,u)$
+    \end{tabular}
+  \end{center}
+  \medskip
+  Снова строим параболу; прекращаем, если $x_3-x_1\leq2\varepsilon_x$
+  или исчерпан лимит итераций.
+  \medskip
+
+  \small В этом простом варианте при $A\leq0$, вершине вне интервала или совпадении
+  $u$ с $x_2$ дальнейший шаг не определён: останавливаемся без гарантии точности.
+  Метод не обещает делить интервал пополам на каждой итерации.
+\end{frame}
+
+\section{Производная и одномерный спуск}
+
+\begin{frame}{От сравнения высот — к наклону}
+  Две точки показывают \textbf{среднюю скорость изменения} функции:
+  \[
+    \frac{\Delta f}{\Delta x}=\frac{f(x+h)-f(x)}{h},\qquad h\ne0.
+  \]
+  Для $f(x)=x^2$ в точке $x=1$:
+  \begin{center}
+    \begin{tabular}{c|c|c}
+      $h$     & $f(1+h)-f(1)$ & Отношение \\
+      \hline
+      $1$     & $3$           & $3$       \\
+      $0.1$   & $0.21$        & $2.1$     \\
+      $0.01$  & $0.0201$      & $2.01$    \\
+      $-0.01$ & $-0.0199$     & $1.99$
+    \end{tabular}
+  \end{center}
+  При приближении второй точки к первой отношения приближаются к $2$.
+\end{frame}
+
+\begin{frame}{Производная — наклон в одной точке}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.51\textwidth}
+      \[
+        f'(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}{h}.
+      \]
+      Предел — число, к которому стремится отношение, когда $h$ всё ближе к нулю
+      с обеих сторон.
+      \medskip
+
+      \alert{Подставлять $h=0$ нельзя}: получилось бы деление на ноль.
+      \medskip
+
+      Если предел существует, это наклон касательной к графику в точке $x$.
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[schoolaxis,xmin=-0.2,xmax=2.3,ymin=-0.6,ymax=5]
+          \addplot[blue,domain=0:2.2] {x^2};
+          \addplot[orange!90!black,dashed,domain=0.5:2.1] {3*x-2};
+          \addplot[red,domain=0.3:2] {2*x-1};
+          \addplot[only marks,blue] coordinates {(1,1) (2,4)};
+        \end{axis}
+      \end{tikzpicture}\par
+      \small Пунктир — секущая; красная линия — касательная при $x=1$.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Получим производную квадрата из определения}
+  Пусть $f(x)=x^2$. Для $h\ne0$:
+  \[
+    \frac{f(x+h)-f(x)}{h}
+    =\frac{(x+h)^2-x^2}{h}
+    =\frac{2xh+h^2}{h}=2x+h.
+  \]
+  Когда $h\to0$, получаем
+  \[
+    \boxed{(x^2)'=2x}.
+  \]
+  Аналогично для нашего примера:
+  \[
+    f(x)=(x-2)^2+1
+    \quad\Longrightarrow\quad f'(x)=2(x-2).
+  \]
+  Постоянная $+1$ поднимает график, но не меняет его наклон.
+\end{frame}
+
+\begin{frame}{Как знак производной подсказывает направление}
+  При маленьком изменении $\Delta x$:
+  \[
+    f(x+\Delta x)\approx f(x)+f'(x)\Delta x.
+  \]
+  Чтобы значение уменьшилось, произведение $f'(x)\Delta x$ должно быть отрицательным.
+  \begin{itemize}
+    \item $f'(x)>0$: график поднимается вправо — идём \textbf{влево}.
+    \item $f'(x)<0$: график опускается вправо — идём \textbf{вправо}.
+    \item $f'(x)=0$: наклон не задаёт направление первого шага.
+  \end{itemize}
+  \begin{alertblock}{Важно}
+    Нулевая производная сама по себе не доказывает минимум.
+    Например, у $f(x)=-x^2$ в нуле максимум.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Одномерный градиентный спуск}
+  \[
+    \boxed{x_{k+1}=x_k-\eta f'(x_k)},\qquad \eta>0.
+  \]
+  \begin{itemize}
+    \item $k$ — номер итерации, то есть повторения одного шага.
+    \item $x_k$ — текущая точка, $x_{k+1}$ — следующая.
+    \item $\eta$ («эта») — \textbf{шаг обучения}: множитель при производной.
+    \item Минус задаёт направление, противоположное росту.
+  \end{itemize}
+  \begin{block}{Не путать}
+    $\eta$ — не длина перемещения. Само перемещение равно $-\eta f'(x_k)$,
+    его длина равна $\eta|f'(x_k)|$.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Посчитаем несколько шагов вручную}
+  $f(x)=(x-2)^2+1$, $f'(x)=2(x-2)$, $x_0=6$, $\eta=0.25$.
+  \[
+    x_{k+1}=x_k-0.25\cdot2(x_k-2).
+  \]
+  \begin{center}
+    \begin{tabular}{c|r|r|r}
+      $k$ & $x_k$  & $f'(x_k)$ & $f(x_k)$ \\
+      \hline
+      $0$ & $6$    & $8$       & $17$     \\
+      $1$ & $4$    & $4$       & $5$      \\
+      $2$ & $3$    & $2$       & $2$      \\
+      $3$ & $2.5$  & $1$       & $1.25$   \\
+      $4$ & $2.25$ & $0.5$     & $1.0625$
+    \end{tabular}
+  \end{center}
+  Например: $x_1=6-0.25\cdot8=4$.
+  Приближаемся к $x_*=2$, значения функции уменьшаются.
+\end{frame}
+
+\begin{frame}{Те же шаги на графике}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.43\textwidth}
+      В каждой точке:
+      \begin{enumerate}
+        \item определяем наклон;
+        \item меняем координату;
+        \item заново вычисляем наклон.
+      \end{enumerate}
+      \medskip
+      Здесь шаги становятся короче, потому что $|f'(x_k)|$ уменьшается,
+      хотя $\eta$ остаётся постоянным.
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[schoolaxis,xmin=0,xmax=6.5,ymin=0,ymax=19]
+          \addplot[blue,domain=0:6.2] {(x-2)^2+1};
+          \addplot[red,mark=*,->] coordinates {(6,17) (4,5) (3,2) (2.5,1.25) (2.25,1.0625)};
+          \node[left] at (axis cs:6,17) {$x_0$};
+          \node[above right] at (axis cs:4,5) {$x_1$};
+          \addplot[only marks,black,mark=star] coordinates {(2,1)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Функции нескольких переменных}
+
+\begin{frame}{Теперь настраиваем сразу несколько чисел}
+  Для модели $\widehat{t}=w d+b$ нужно подобрать \textbf{два} параметра: $w$ и $b$.
+  Ошибка — функция $L(w,b)$.
+  \medskip
+
+  Учебный пример поверхности:
+  \[
+    f(x,y)=(x-1)^2+2(y+2)^2.
+  \]
+  \begin{itemize}
+    \item Вход — пара чисел $(x,y)$, выход — одно число, «высота».
+    \item Минимум: $(x_*,y_*)=(1,-2)$; минимальная высота равна $0$.
+    \item Можно двигаться вдоль $x$, вдоль $y$ или менять обе координаты.
+  \end{itemize}
+  Для $n$ параметров записываем вход вектором:
+  $\vect{x}=(x_1,\ldots,x_n)$, а функцию — $f(\vect{x})$.
+\end{frame}
+
+\begin{frame}{Поверхность: высота зависит от двух координат}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.41\textwidth}
+      \[
+        f(x,y)=(x-1)^2+2(y+2)^2.
+      \]
+      Представьте чашу.
+      \begin{itemize}
+        \item $x,y$ — положение на карте.
+        \item $f(x,y)$ — высота.
+        \item Дно находится в $(1,-2)$.
+      \end{itemize}
+      У разных направлений может быть разная крутизна.
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[width=0.97\linewidth,height=0.67\textheight,view={40}{28},
+            xlabel={$x$},ylabel={$y$},zlabel={$f(x,y)$},
+            tick label style={font=\scriptsize},
+            domain=-1:3,y domain=-4:0,samples=21,samples y=21,
+            colormap/viridis]
+          \addplot3[surf,shader=interp] {(x-1)^2+2*(y+2)^2};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Частная производная: меняем одну координату}
+  Чтобы понять влияние $x$, \textbf{зафиксируем $y$} и будем менять только $x$:
+  \[
+    \frac{\partial f}{\partial x}(x,y)
+    =\lim_{h\to0}\frac{f(x+h,y)-f(x,y)}{h}.
+  \]
+  Это обычная производная вдоль выбранного сечения поверхности.
+  Символ $\partial$ напоминает: переменная меняется только одна.
+  \medskip
+
+  Для $f(x,y)=(x-1)^2+2(y+2)^2$:
+  \[
+    \boxed{\frac{\partial f}{\partial x}=2(x-1)},\qquad
+    \boxed{\frac{\partial f}{\partial y}=4(y+2)}.
+  \]
+  В первой формуле слагаемое с $y$ — константа, во второй — слагаемое с $x$.
+\end{frame}
+
+\begin{frame}{Частные производные в конкретной точке}
+  В точке $(3,-1)$:
+  \[
+    \frac{\partial f}{\partial x}=2(3-1)=4,\qquad
+    \frac{\partial f}{\partial y}=4(-1+2)=4.
+  \]
+  \begin{itemize}
+    \item При небольшом увеличении $x$ высота растёт примерно на $4\Delta x$.
+    \item При небольшом увеличении $y$ — примерно на $4\Delta y$.
+    \item При изменении обеих координат эффекты в первом приближении складываются.
+  \end{itemize}
+  \[
+    f(x+\Delta x,y+\Delta y)-f(x,y)
+    \approx f_x\Delta x+f_y\Delta y.
+  \]
+  Здесь $f_x$ и $f_y$ — короткие обозначения частных производных в текущей точке.
+\end{frame}
+
+\begin{frame}{Градиент: соберём производные в вектор}
+  \[
+    \boxed{\nabla f(\vect{x})=
+      \left(\frac{\partial f}{\partial x_1},\ldots,
+      \frac{\partial f}{\partial x_n}\right)}.
+  \]
+  Символ $\nabla$ читается «набла». Компоненты стоят в том же порядке, что и координаты.
+  \medskip
+
+  В нашем примере:
+  \[
+    \nabla f(x,y)=\bigl(2(x-1),\,4(y+2)\bigr),\qquad
+    \nabla f(3,-1)=(4,4).
+  \]
+  \begin{block}{Разница объектов}
+    $f(3,-1)=6$ — одно число, высота.\quad
+    $\nabla f(3,-1)=(4,4)$ — вектор, описывающий её изменение.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Почему градиент указывает направление роста?}
+  Для малого перемещения $\Delta\vect{x}$:
+  \[
+    \Delta f\approx\nabla f\cdot\Delta\vect{x}
+    =\|\nabla f\|\,\|\Delta\vect{x}\|\cos\theta.
+  \]
+  Точка между векторами — скалярное произведение,
+  $\|\cdot\|$ — длина, $\theta$ — угол между ними.
+  \begin{itemize}
+    \item Среди перемещений \textbf{одинаковой малой длины} рост наибольший
+          вдоль $\nabla f$: $\cos\theta=1$.
+    \item Убывание наибольшее вдоль $-\nabla f$: $\cos\theta=-1$.
+    \item Поперёк градиента первое приближение изменения равно нулю.
+  \end{itemize}
+  Это \alert{локальное} утверждение: оно не обещает результат длинного прыжка.
+  Здесь используем обычную евклидову длину в выбранных координатах.
+\end{frame}
+
+\begin{frame}{Физический смысл: карта высот и сила}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      Линия уровня соединяет точки одинаковой высоты.
+      Градиент перпендикулярен такой линии и направлен \textbf{вверх}.
+      \medskip
+
+      Если $U$ — потенциальная энергия, то сила
+      \[
+        \vect{F}=-\nabla U
+      \]
+      направлена в сторону её уменьшения.
+      \medskip
+
+      \small Градиентный спуск берёт это направление, но не моделирует
+      буквально движение шара: в нём нет скорости и инерции.
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{tikzpicture}[scale=0.85,>=stealth]
+        \draw[->] (-2.4,0)--(2.6,0) node[right] {$x$};
+        \draw[->] (0,-1.8)--(0,2.8) node[above] {$y$};
+        \foreach \r in {0.7,1.3,1.9} {
+            \draw[blue!65] (0,0) ellipse [x radius=\r,y radius=0.7*\r];
+          }
+        \fill (0.9,0.63) circle (2pt);
+        \draw[very thick,red,->] (0.9,0.63)--(1.7,1.75)
+        node[above] {$\nabla f$};
+        \draw[very thick,teal,->] (0.9,0.63)--(0.35,-0.14)
+        node[below] {$-\nabla f$};
+        \node[below left] at (0,0) {дно};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Алгоритм градиентного спуска}
+
+\begin{frame}{Одна формула для любого числа параметров}
+  \[
+    \boxed{\vect{x}_{k+1}=\vect{x}_k-\eta\nabla f(\vect{x}_k)}.
+  \]
+  Для двух переменных:
+  \[
+    \begin{cases}
+      x_{k+1}=x_k-\eta\,f_x(x_k,y_k), \\[3pt]
+      y_{k+1}=y_k-\eta\,f_y(x_k,y_k).
+    \end{cases}
+  \]
+  \begin{alertblock}{Все координаты обновляются одновременно}
+    Обе частные производные вычисляются в одной и той же \textbf{старой} точке
+    $(x_k,y_k)$. Нельзя подставлять уже обновлённый $x_{k+1}$ во вторую строку.
+  \end{alertblock}
+  В одномерном случае градиент состоит из единственного числа $f'(x)$.
+\end{frame}
+
+\begin{frame}{Пример шага в двух измерениях}
+  Снова $f(x,y)=(x-1)^2+2(y+2)^2$, начальная точка $(3,-1)$, $\eta=0.2$.
+  \[
+    \nabla f(3,-1)=(4,4),\qquad
+    (x_1,y_1)=(3,-1)-0.2(4,4)=(2.2,-1.8).
+  \]
+  \[
+    f(3,-1)=6,\qquad f(2.2,-1.8)=1.44+0.08=1.52.
+  \]
+  Следующая итерация:
+  \[
+    \nabla f(2.2,-1.8)=(2.4,0.8),\qquad
+    (x_2,y_2)=(1.72,-1.96).
+  \]
+  Двигаемся к $(1,-2)$. Направление изменилось: градиент нужно пересчитывать.
+\end{frame}
+
+\begin{frame}{Полный алгоритм: вход, повторение, выход}
+  \textbf{Вход:} дифференцируемая $f$ и её градиент; старт $\vect{x}_0$;
+  постоянный шаг $\eta>0$; порог $\varepsilon_g>0$; лимит шагов $K$.
+  \begin{enumerate}
+    \item Положить $k=0$.
+    \item Вычислить $f(\vect{x}_k)$ и $\vect{g}_k=\nabla f(\vect{x}_k)$.
+          Если вычисления дали нечисловое или бесконечное значение,
+          завершить с сообщением об ошибке.
+    \item Если $\|\vect{g}_k\|\leq\varepsilon_g$, вернуть $\vect{x}_k$, $f(\vect{x}_k)$
+          и статус «малый градиент».
+    \item Если $k=K$, вернуть текущую точку и статус «лимит шагов».
+    \item Одновременно обновить все координаты:
+          $\vect{x}_{k+1}=\vect{x}_k-\eta\vect{g}_k$.
+    \item Увеличить $k$ на $1$ и вернуться к пункту 2.
+  \end{enumerate}
+  \small Ни один статус остановки сам по себе не доказывает глобальный минимум.
+\end{frame}
+
+\begin{frame}{Что означает «градиент достаточно мал»?}
+  В двух измерениях длина градиента равна
+  \[
+    \|\nabla f\|=\sqrt{f_x^2+f_y^2}.
+  \]
+  Проверка $\|\nabla f\|\leq\varepsilon_g$ означает: поверхность почти плоская
+  в первом приближении.
+  \begin{itemize}
+    \item Это критерий по наклону, а не гарантия расстояния до решения.
+    \item Маленькое изменение $f$ тоже не доказывает близость к минимуму.
+    \item Лимит шагов ограничивает время работы, но не подтверждает успех.
+  \end{itemize}
+  \begin{block}{Что сохранять при вычислениях}
+    Номер итерации, точку, значение функции, длину градиента и причину остановки.
+    Так можно увидеть не только ответ, но и поведение алгоритма.
+  \end{block}
+\end{frame}
+
+\section{Проблемы и ограничения}
+
+\begin{frame}{Проблема 1: результат чувствителен к шагу обучения}
+  Рассмотрим простейшую выпуклую функцию $f(x)=x^2$:
+  \[
+    f'(x)=2x,\qquad x_{k+1}=(1-2\eta)x_k.
+  \]
+  При $x_0\ne0$:
+  \begin{center}
+    \begin{tabular}{c|c|l}
+      $\eta$ & Множитель & Поведение                      \\
+      \hline
+      $0.01$ & $0.98$    & Медленно приближаемся к нулю   \\
+      $0.25$ & $0.5$     & Приближаемся без перескоков    \\
+      $0.75$ & $-0.5$    & Перескакиваем, но приближаемся \\
+      $1$    & $-1$      & Колеблемся без приближения     \\
+      $1.1$  & $-1.2$    & Удаляемся от минимума
+    \end{tabular}
+  \end{center}
+  Даже у одной гладкой «чаши» большой шаг может привести к расходимости.
+\end{frame}
+
+\begin{frame}{Один старт, разные шаги — разные траектории}
+  Для $f(x)=x^2$, $x_0=2$ показаны координаты $x_k$.
+  \begin{center}
+    \begin{tikzpicture}
+      \begin{axis}[width=0.86\linewidth,height=0.59\textheight,
+          xlabel={итерация $k$},ylabel={$x_k$},
+          xmin=0,xmax=8,ymin=-8,ymax=9,grid=major,
+          tick label style={font=\scriptsize},
+          legend style={font=\scriptsize,at={(1.02,1)},anchor=north west}]
+        \addplot[blue,thick,mark=*] coordinates
+          {(0,2) (1,1.96) (2,1.9208) (3,1.882384) (4,1.84473632)
+            (5,1.807841594) (6,1.771684762) (7,1.736251066) (8,1.701526045)};
+        \addlegendentry{$\eta=0.01$}
+        \addplot[teal,thick,mark=square*] coordinates
+          {(0,2) (1,1) (2,0.5) (3,0.25) (4,0.125) (5,0.0625) (6,0.03125) (7,0.015625) (8,0.0078125)};
+        \addlegendentry{$\eta=0.25$}
+        \addplot[orange!90!black,thick,mark=triangle*] coordinates
+          {(0,2) (1,-2) (2,2) (3,-2) (4,2) (5,-2) (6,2) (7,-2) (8,2)};
+        \addlegendentry{$\eta=1$}
+        \addplot[red,thick,mark=*] coordinates
+          {(0,2) (1,-2.4) (2,2.88) (3,-3.456) (4,4.1472) (5,-4.97664) (6,5.971968) (7,-7.1663616) (8,8.59963392)};
+        \addlegendentry{$\eta=1.1$}
+      \end{axis}
+    \end{tikzpicture}
+  \end{center}
+  \small Чередование знаков не всегда плохо. Важно, уменьшается ли расстояние до минимума.
+\end{frame}
+
+\begin{frame}{Крутизна функции тоже влияет на допустимый шаг}
+  Для $f(x)=c x^2$, где $c>0$:
+  \[
+    x_{k+1}=(1-2\eta c)x_k.
+  \]
+  Чтобы при ненулевом старте расстояние до нуля уменьшалось, нужно
+  \[
+    |1-2\eta c|<1
+    \quad\Longleftrightarrow\quad 0<\eta<\frac{1}{c}.
+  \]
+  \begin{itemize}
+    \item У более крутой функции допустимый диапазон уже.
+    \item Один и тот же $\eta$ может работать для $x^2$ и не работать для $100x^2$.
+    \item В нескольких измерениях разные направления могут иметь разную крутизну.
+  \end{itemize}
+  \alert{Универсального постоянного шага для всех функций нет.}
+\end{frame}
+
+\begin{frame}{Выпуклость: у графика нет «скрытой второй ямки»}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      Функция \textbf{выпукла}, если отрезок между любыми двумя точками её графика
+      лежит не ниже графика.
+      \medskip
+
+      В формулах, для $0\leq t\leq1$:
+      \[
+        f((1-t)\vect{a}+t\vect{b})
+        \leq(1-t)f(\vect{a})+t f(\vect{b}).
+      \]
+      У выпуклой функции любой локальный минимум — глобальный.
+      Минимум может быть не единственным.
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[schoolaxis,xmin=-2.2,xmax=2.2,ymin=-0.4,ymax=5]
+          \addplot[blue,domain=-2:2] {x^2};
+          \addplot[red,mark=*] coordinates {(-1.5,2.25) (2,4)};
+          \node[font=\small] at (axis cs:0,3.8) {отрезок выше};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Проблема 2: без выпуклости нет общей гарантии}
+  \begin{itemize}
+    \item У невыпуклой функции может быть несколько локальных минимумов.
+    \item Спуск из разных начальных точек может закончиться в разных ямках.
+    \item Направление локального убывания не сообщает, где самое низкое место.
+  \end{itemize}
+  \begin{block}{Что даёт выпуклость и чего она не даёт}
+    Для выпуклой функции с существующим минимумом, ограниченным изменением
+    градиента и подходящим шагом есть гарантия сходимости по значению функции.
+    \textbf{Одна выпуклость не спасает от слишком большого шага.}
+  \end{block}
+  Ограниченное изменение: разность градиентов не больше некоторой константы,
+  умноженной на расстояние между точками.
+  \medskip
+
+  Выпуклость нужна для этой общей гарантии, но не обязательна для успеха
+  в каждой отдельной задаче.
+  \medskip
+
+  \small Здесь ищем глобальный \textbf{минимум}. Максимизация — другая постановка.
+\end{frame}
+
+\begin{frame}{Малый градиент не всегда означает дно}
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Максимум}
+        $f(x)=-x^2$.
+        \[
+          f'(0)=0.
+        \]
+        При старте в нуле алгоритм останется в максимуме.
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Седловая точка}
+        $f(x,y)=x^2-y^2$.
+        \[
+          \nabla f(0,0)=(0,0).
+        \]
+        Вдоль $x$ — дно, вдоль $y$ — вершина. Это не минимум.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \medskip
+  Ещё возможны почти плоские участки с очень медленным движением.
+  \medskip
+
+  Остановка по длине градиента подтверждает только малость наклона;
+  глобальность решения требует отдельных предпосылок.
+\end{frame}
+
+\end{document}
